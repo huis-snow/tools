@@ -2,7 +2,6 @@
   "use strict";
 
   const ROOM_VERSION = 1;
-  const MAX_RESPONSES = 8;
   const ROOM_ID_BYTES = 16;
   const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
   const SLOT_PATTERN = /^([A-Za-z0-9_-]{28}|[A-Za-z0-9_-]{56})$/;
@@ -163,7 +162,6 @@
   function normalizeResponseMap(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     const entries = Object.entries(value);
-    if (entries.length > MAX_RESPONSES) throw new Error("온라인 방의 참여 인원 데이터가 올바르지 않습니다.");
     return entries.reduce((responses, [uid, response]) => {
       if (!uid || uid.length > 128) throw new Error("온라인 방의 참여자 정보가 올바르지 않습니다.");
       responses[uid] = {
@@ -232,7 +230,6 @@
 
   const api = {
     ROOM_VERSION,
-    MAX_RESPONSES,
     ROOM_ID_PATTERN,
     SLOT_PATTERN,
     MAX_TITLE_LENGTH,

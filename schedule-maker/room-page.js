@@ -321,7 +321,7 @@ function createOwnedRoomItem(room) {
 
   state.textContent = room.locked ? "입력 마감" : "입력 중";
   state.dataset.state = room.locked ? "locked" : "open";
-  item.querySelector("[data-field='participants']").textContent = `${responseCount} / 8명`;
+  item.querySelector("[data-field='participants']").textContent = `${responseCount}명`;
   title.textContent = room.title;
   openButton.href = url;
   openButton.setAttribute("aria-label", `‘${room.title}’ 온라인 방 열기`);
@@ -498,10 +498,8 @@ function syncParticipantRemoveButtons(isOwner) {
 function syncRoomControls(snapshotMetadata = currentSnapshotMetadata) {
   if (!currentRoom || !store) return;
   const user = store.user;
-  const responseEntries = Object.entries(currentRoom.responses);
   const ownResponse = user ? currentRoom.responses[user.uid] || null : null;
   const isOwner = Boolean(user && currentRoom.ownerUid === user.uid);
-  const isFull = responseEntries.length >= core.MAX_RESPONSES && !ownResponse;
 
   document.body.classList.toggle("is-room-owner", isOwner);
   elements.roomOwnerNote.hidden = !isOwner;
@@ -517,7 +515,7 @@ function syncRoomControls(snapshotMetadata = currentSnapshotMetadata) {
   elements.roomDelete.disabled = actionBusy || authBusy;
   elements.roomCopy.disabled = actionBusy || authBusy;
 
-  elements.saveResponse.disabled = actionBusy || authBusy || !user || currentRoom.locked || isFull;
+  elements.saveResponse.disabled = actionBusy || authBusy || !user || currentRoom.locked;
   elements.deleteResponse.disabled = actionBusy || authBusy || !ownResponse || (currentRoom.locked && !isOwner);
   elements.deleteResponse.hidden = !ownResponse;
   globalThis.EonjepyoApp.setScheduleReadOnly(currentRoom.locked || !user);
@@ -526,8 +524,6 @@ function syncRoomControls(snapshotMetadata = currentSnapshotMetadata) {
     setStatus(elements.responseStatus, isOwner
       ? "입력이 마감됐어요. 방을 다시 열면 일정을 수정할 수 있어요."
       : "방장이 입력을 마감했어요. 현재 일정은 읽기만 할 수 있어요.", "warning");
-  } else if (isFull) {
-    setStatus(elements.responseStatus, "참여 인원 8명이 모두 찼어요. 방장에게 기존 응답 정리를 요청해 주세요.", "warning");
   } else if (editorDirty) {
     setStatus(elements.responseStatus, "저장하지 않은 변경사항이 있어요.", "warning");
   } else if (ownResponse) {
@@ -983,7 +979,7 @@ elements.roomCopy.addEventListener("click", async () => {
   if (!currentRoomId) return;
   try {
     await copyPlainText(cleanRoomUrl().toString());
-    showToast("8명에게 보낼 온라인 방 링크를 복사했어요");
+    showToast("함께 입력할 온라인 방 링크를 복사했어요");
     setStatus(elements.roomStatus, "온라인 방 링크를 복사했어요.", "success");
   } catch (_error) {
     setStatus(elements.roomStatus, "방 링크를 복사하지 못했어요.", "error");
@@ -1070,7 +1066,7 @@ elements.roomLock.addEventListener("click", async () => {
 elements.roomDelete.addEventListener("click", async () => {
   const user = store?.user;
   if (!user || !currentRoom || currentRoom.ownerUid !== user.uid) return;
-  if (!window.confirm(`'${currentRoom.title}' 온라인 방과 8명까지의 응답을 모두 삭제할까요?`)) return;
+  if (!window.confirm(`'${currentRoom.title}' 온라인 방과 모든 참여자의 응답을 삭제할까요?`)) return;
   const success = await runAction(
     () => store.removeRoom(currentRoomId),
     elements.roomStatus,

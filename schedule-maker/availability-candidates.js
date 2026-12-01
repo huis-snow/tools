@@ -13,7 +13,7 @@
   const ROW_COUNT = HOUR_COUNT / SLOT_STEP;
   const SLOT_COUNT = DAY_COUNT * ROW_COUNT;
   const SLOT_BYTES = SLOT_COUNT / 8;
-  const MAX_PARTICIPANTS = 200;
+  const MAX_PARTICIPANTS = Number.MAX_SAFE_INTEGER;
   const DEFAULT_DURATION = 3;
 
   function requireInteger(value, label, minimum, maximum) {

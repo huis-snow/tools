@@ -61,7 +61,7 @@ test("CommonJS와 브라우저 전역에서 같은 후보 API를 제공한다", 
 
   assert.equal(typeof findAvailabilityCandidates, "function");
   assert.equal(typeof context.EonjepyoAvailabilityCandidates.findAvailabilityCandidates, "function");
-  assert.equal(context.EonjepyoAvailabilityCandidates.MAX_PARTICIPANTS, 200);
+  assert.equal(context.EonjepyoAvailabilityCandidates.MAX_PARTICIPANTS, Number.MAX_SAFE_INTEGER);
 });
 
 test("같은 고정 참석자 집합의 연속 구간은 한 개의 maximal block으로 중복 제거한다", () => {
@@ -273,7 +273,7 @@ test("기간·인원·취합 셀 경계를 검증한다", () => {
   assert.equal(
     findAvailabilityCandidates({ cells, participantCount: 9 }).participantCount,
     9,
-    "수동 취합은 온라인 방의 8명 제한보다 많은 일정도 계속 분석해야 합니다",
+    "8명을 넘는 일정도 분석해야 합니다",
   );
   assert.throws(
     () => findAvailabilityCandidates({ cells, participantCount: 1 }, { duration: 0 }),
@@ -284,15 +284,32 @@ test("기간·인원·취합 셀 경계를 검증한다", () => {
     /필요 연속 시간/,
   );
   assert.throws(
-    () => findAvailabilityCandidates({ cells, participantCount: 201 }),
+    () => findAvailabilityCandidates({ cells, participantCount: Number.MAX_SAFE_INTEGER + 1 }),
     /참여자 수/,
   );
   assert.throws(
-    () => aggregateParticipantSchedules(Array.from({ length: 201 }, () => ({ slots: createSlots() }))),
+    () => findAvailabilityCandidates({ cells, participantCount: -1 }),
     /참여자 수/,
   );
   assert.throws(
     () => findAvailabilityCandidates({ cells: cells.slice(1), participantCount: 1 }),
     /336개/,
   );
+});
+
+test("201명 이상의 일정도 누락 없이 취합하고 전원 참석 가능한 30분 후보를 계산한다", () => {
+  const participants = Array.from({ length: 256 }, () => {
+    const slots = createSlots();
+    const index = slotIndex(19.5, 0);
+    slots[index >> 3] |= 1 << (index & 7);
+    return { slots, startHour: 8 };
+  });
+  const aggregate = aggregateParticipantSchedules(participants, 8);
+  assert.equal(aggregate.cells[slotIndex(19.5, 0)].count, 256);
+  const result = findAvailabilityCandidates(aggregate, { duration: 0.5, threshold: 256 });
+  assert.equal(result.participantCount, 256);
+  assert.equal(result.candidates[0].attendeeCount, 256);
+  assert.equal(result.candidates[0].participantIndexes[255], 255);
+  assert.equal(result.candidates[0].startHour, 19.5);
+  assert.equal(result.candidates[0].endHour, 20);
 });

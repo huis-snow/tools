@@ -69,8 +69,7 @@ service cloud.firestore {
         data.locked is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
-        data.responses is map &&
-        data.responses.size() <= 8;
+        data.responses is map;
     }
 
     function validResponse(data) {

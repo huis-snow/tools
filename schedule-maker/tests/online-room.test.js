@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const core = require("../online-room-core.js");
 
@@ -117,8 +118,8 @@ test("참여자 응답은 닉네임과 정확한 28자 선택 데이터만 받�
   assert.throws(() => core.normalizeResponse({ nickname: "휴이스", slots: "+".repeat(28) }));
 });
 
-test("방 응답은 최대 8명이며 날짜를 포함해 각 UID를 기존 취합 일정으로 변환한다", () => {
-  const responses = Object.fromEntries(Array.from({ length: 8 }, (_value, index) => [
+test("8명을 넘는 방도 날짜를 포함해 모든 UID를 기존 취합 일정으로 변환한다", () => {
+  const responses = Object.fromEntries(Array.from({ length: 24 }, (_value, index) => [
     `uid-${index}`,
     validResponse(index),
   ]));
@@ -126,10 +127,11 @@ test("방 응답은 최대 8명이며 날짜를 포함해 각 UID를 기존 취�
     startDate: "2026-07-20",
     responses,
   }), "AAECAwQFBgcICQoLDA0ODw");
-  assert.equal(Object.keys(room.responses).length, 8);
+  assert.equal(Object.keys(room.responses).length, 24);
 
   const schedules = core.roomSchedules(room);
-  assert.equal(schedules.length, 8);
+  assert.equal(schedules.length, 24);
+  assert.equal(schedules[23].remoteId, "uid-23");
   assert.equal(schedules[0].remoteId, "uid-0");
   assert.equal(schedules[0].title, "참여자 1");
   assert.equal(schedules[0].timezone, "Asia/Seoul");
@@ -137,7 +139,7 @@ test("방 응답은 최대 8명이며 날짜를 포함해 각 UID를 기존 취�
   assert.equal(schedules[0].startDate, "2026-07-20");
   assert.equal(schedules[0].slots.length, 28);
 
-  responses["uid-8"] = validResponse(8);
+  responses["bad-response"] = { nickname: "잘못된 응답", slots: "invalid" };
   assert.throws(() => core.normalizeRoomSnapshot(validRoom({ responses }), "AAECAwQFBgcICQoLDA0ODw"));
   assert.throws(() => core.normalizeRoomSnapshot(validRoom({ version: 2 }), "AAECAwQFBgcICQoLDA0ODw"));
 });
@@ -225,7 +227,7 @@ test("Firebase 방 저장소는 Google 방장과 익명 참여자를 분리하�
   assert.match(page, /익명 .*을 보호하기 위해 Google 계정 전환을 중단했어요/);
 });
 
-test("Firestore Rules는 Google 방장 목록만 허용하고 9번째 응답과 타인 수정을 막는다", () => {
+test("Firestore Rules는 인원 제한 없이 Google 방장 목록과 본인 응답 수정 권한을 검사한다", () => {
   const rules = fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8");
   const indexes = fs.readFileSync(path.join(ROOT, "firestore.indexes.json"), "utf8");
   const firebase = fs.readFileSync(path.join(ROOT, "firebase.json"), "utf8");
@@ -242,7 +244,9 @@ test("Firestore Rules는 Google 방장 목록만 허용하고 9번째 응답과 
   assert.doesNotMatch(requiredRoomKeys, /startDate/, "기존 날짜 없는 방도 계속 검증을 통과해야 한다");
   assert.match(allowedRoomKeys, /startDate/);
   assert.doesNotMatch(ownerMetadataChange, /startDate/, "기간 시작일은 방 생성 후 바꿀 수 없어야 한다");
-  assert.match(rules, /data\.responses\.size\(\)\s*<=\s*8/);
+  const roomValidation = rules.slice(rules.indexOf("function validRoom(data)"), rules.indexOf("function validResponse(data)"));
+  assert.doesNotMatch(roomValidation, /responses\.size\(\)/);
+  assert.match(roomValidation, /data\.responses is map/);
   assert.match(rules, /data\.title == data\.title\.trim\(\)/);
   assert.match(rules, /data\.nickname == data\.nickname\.trim\(\)/);
   assert.match(rules, /responseChanges\.hasOnly\(\[request\.auth\.uid\]\)/);
@@ -252,4 +256,50 @@ test("Firestore Rules는 Google 방장 목록만 허용하고 9번째 응답과 
   assert.match(indexes, /"fieldPath": "createdAt"/);
   assert.match(indexes, /"order": "DESCENDING"/);
   assert.match(firebase, /"indexes": "firestore\.indexes\.json"/);
+});
+
+test("9번째 신규 참여자와 24명 방의 기존 참여자는 저장할 수 있고 잠금과 작업 중 상태는 유지한다", () => {
+  const page = fs.readFileSync(path.join(ROOT, "schedule-maker/room-page.js"), "utf8");
+  const controls = page.slice(page.indexOf("function syncRoomControls("), page.indexOf("function applyRoomSnapshot("));
+  const elements = Object.fromEntries([
+    "roomOwnerNote", "roomLock", "roomDelete", "roomCopy", "saveResponse", "deleteResponse", "responseStatus", "roomStatus",
+  ].map(key => [key, {}]));
+  const context = {
+    core, elements,
+    currentRoom: validRoom({ responses: Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`uid-${index}`, validResponse(index)])) }),
+    store: { user: { uid: "uid-8" } },
+    actionBusy: false, authBusy: false, editorDirty: false,
+    currentSnapshotMetadata: {},
+    document: { body: { classList: { toggle() {} } } },
+    EonjepyoApp: { setScheduleReadOnly(value) { context.readOnly = value; } },
+    googleAccountConnected: () => true,
+    setStatus: (element, message) => { element.textContent = message; },
+    shortTime: () => "12:00",
+    syncParticipantRemoveButtons() {}, syncAuthControls() {},
+  };
+  vm.runInNewContext(controls, context);
+  context.syncRoomControls();
+  assert.equal(elements.saveResponse.disabled, false, "9번째 신규 참여자가 저장할 수 있어야 한다");
+  assert.equal(context.readOnly, false);
+  context.currentRoom.responses = Object.fromEntries(Array.from({ length: 24 }, (_, index) => [`uid-${index}`, validResponse(index)]));
+  context.syncRoomControls();
+  assert.equal(elements.saveResponse.disabled, false, "24명 방의 기존 응답도 수정할 수 있어야 한다");
+  assert.equal(elements.deleteResponse.hidden, false);
+  context.currentRoom.locked = true;
+  context.syncRoomControls();
+  assert.equal(elements.saveResponse.disabled, true);
+  assert.equal(context.readOnly, true);
+  context.currentRoom.locked = false;
+  context.actionBusy = true;
+  context.syncRoomControls();
+  assert.equal(elements.saveResponse.disabled, true);
+  context.actionBusy = false;
+  context.authBusy = true;
+  context.syncRoomControls();
+  assert.equal(elements.saveResponse.disabled, true);
+  context.authBusy = false;
+  context.store.user = null;
+  context.syncRoomControls();
+  assert.equal(elements.saveResponse.disabled, true);
+  assert.equal(context.readOnly, true);
 });
