@@ -1122,7 +1122,6 @@
     let comparisonCollectionDirty = false;
     let comparisonImageBusy = false;
     let scheduleReadOnly = false;
-    let rangeEditor = null;
     let scheduleViewStartDate = "";
     let comparisonViewStartDate = "";
     const participantColors = ["#f36c3f", "#2d765f", "#49778a", "#d69231", "#7b6aa8", "#b85167", "#42877d", "#6d7f35"];
@@ -1445,7 +1444,6 @@
       slotElements.forEach((_element, index) => updateSlotElement(index));
       updateHeaders();
       updateStatus();
-      rangeEditor?.render();
       const startHour = currentStartHour();
       elements.rangeLabel.textContent = startHour === 0
         ? "00:00부터 24:00까지"
@@ -1739,7 +1737,6 @@
       updateHeaders();
       updateStatus();
       saveDraft();
-      rangeEditor?.render();
       announce(
         `${completed.mode === "rectangle" ? "네모 영역 " : ""}${completed.touched.size}칸을 ${
           completed.paintValue ? "선택했습니다" : "지웠습니다"
@@ -3141,7 +3138,6 @@
     function applyExternalSchedule(schedule = {}) {
       if (!elements.grid) return false;
       if (dragging) cancelDrag();
-      rangeEditor?.cancel();
       scheduleViewStartDate = normalizeCalendarDate(schedule.startDate);
       const nextSlots = schedule.slots instanceof Uint8Array
         ? schedule.slots.slice()
@@ -3196,7 +3192,6 @@
         button.disabled = scheduleReadOnly;
       });
       updateStatus();
-      rangeEditor?.render();
     }
 
     function replaceComparisonSchedules(schedules = [], options = {}) {
@@ -3228,11 +3223,6 @@
 
     function initScheduleApp() {
       if (!elements.grid) return false;
-      rangeEditor = root.EonjepyoRangeEditor?.create({
-        document,
-        getState: () => ({ slots, ...metadata(), readOnly: scheduleReadOnly }),
-        commit: commitMutation,
-      }) || null;
       if (window.location.hash === "#compare") {
         window.location.replace("./compare.html");
         return true;
